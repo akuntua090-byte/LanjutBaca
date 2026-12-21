@@ -6,9 +6,9 @@ Aplikasi Android Flutter untuk **Proyek Akhir Pemrograman Mobile (BAB XIV — So
 
 | No | Nama | NIM | Pembagian Tugas |
 |----|------|-----|-----------------|
-| 1  | *(Isi nama anggota 1)* | *(Isi NIM)* | Setup proyek, tema & aset LanjutBaca, widget reusable, navigasi utama (Prak. 6) |
-| 2  | *(Isi nama anggota 2)* | *(Isi NIM)* | Model data, Provider State, REST API (GET/POST), SQLite & `shared_preferences` (Prak. 7–9) |
-| 3  | *(Isi nama anggota 3)* | *(Isi NIM)* | Firebase Auth, Firestore CRUD + Security Rules, FCM/Notifikasi, Testing & Build Release (Prak. 10–12) |
+| 1  | Ahmad fauzan mustamin | 241011135 | Setup proyek, tema & aset LanjutBaca, widget reusable, navigasi utama (Prak. 6) |
+| 2  | Anggun anugrah sulnas | 241011114 | Model data, Provider State, REST API (GET/POST), SQLite & `shared_preferences` (Prak. 7–9) |
+| 3  | Rahma aulia | 241011103 | Firebase Auth, Firestore CRUD + Security Rules, FCM/Notifikasi, Testing & Build Release (Prak. 10–12) |
 
 ## Fitur Utama
 
