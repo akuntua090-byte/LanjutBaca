@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "589161145763",
+    "project_id": "profil-mahasiswa-akunt090",
+    "storage_bucket": "profil-mahasiswa-akunt090.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:589161145763:android:622c6af8095308b8c52616",
+        "android_client_info": {
+          "package_name": "com.example.tampilkan_nama_nim"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjiff67TGk2usyE8UOZ8HvX_GFq6vRxuI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:589161145763:android:5e64dee326cebaf7c52616",
+        "android_client_info": {
+          "package_name": "id.ac.ith.buku_kampus"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjiff67TGk2usyE8UOZ8HvX_GFq6vRxuI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:589161145763:android:5d1bb59e48ddbe2dc52616",
+        "android_client_info": {
+          "package_name": "id.ac.ith.lanjut_baca"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCjiff67TGk2usyE8UOZ8HvX_GFq6vRxuI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

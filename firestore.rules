@@ -1,0 +1,319 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures
+// for the BukuKampus Flutter application (Cloud Firestore Standard
+// edition, default database):
+//
+// Collection: users
+// Document ID: {uid} (Firebase Auth UID)
+// Access: Authenticated owner only (read, create, update).
+//         Contains PII (email, displayName, fcmToken); cross-user
+//         reads and client-side deletes are strictly denied.
+// Fields:
+//   - email: string (required, valid email format, 1..254 chars) - User email
+//   - displayName: string (optional, 0..120 chars) - User display name
+//   - fcmToken: string | null (optional/nullable, 0..512 chars) - FCM device token
+//   - readingReminderEnabled: bool (optional) - Reading reminder preference
+//   - updatedAt: string (required, ISO-8601 date string, 1..64 chars) - Last update timestamp
+//
+// Subcollection: users/{uid}/reading_list
+// Document ID: {bookId} (sanitized Open Library work ID, 1..120 chars)
+// Access: Authenticated owner only (read, create, update, delete).
+// Fields:
+//   - bookId: string (required, immutable, must equal {bookId}, 1..120 chars) - Book identifier
+//   - title: string (required, 1..300 chars) - Book title
+//   - author: string (required, 1..300 chars) - Book author(s)
+//   - firstPublishYear: int | null (optional/nullable, 0..2100) - First publication year
+//   - coverUrl: string | null (optional/nullable, http/https URL, 1..500 chars) - Cover image URL
+//   - status: string (required, enum: 'want_to_read' | 'reading' | 'finished') - Reading shelf
+//   - review: string (required, 0..2000 chars) - User book review
+//   - rating: int (required, 0..5) - User star rating
+//   - pageCount: int | null (optional/nullable, 0..50000) - Total page count
+//   - lastPage: int (optional, 0..50000) - Last page read
+//   - lastOpenedAt: string | null (optional/nullable, ISO-8601 date string, 1..64 chars) - Last opened time
+//   - isShared: bool (optional) - Whether review is shared
+//   - updatedAt: string (required, ISO-8601 date string, 1..64 chars) - Last update timestamp
+//
+// Subcollection: users/{uid}/notifications
+// Document ID: {notifId} (notification identifier, 1..120 chars)
+// Access: Authenticated owner only (read, create, update, delete).
+// Fields:
+//   - id: string (required, immutable, must equal {notifId}, 1..120 chars) - Notification identifier
+//   - title: string (required, 1..300 chars) - Notification title
+//   - body: string (required, 0..1000 chars) - Notification message body
+//   - type: string (required, enum: 'readingReminder' | 'reviewShared' | 'fcm') - Notification type
+//   - isRead: bool (required) - Read status flag
+//   - bookId: string | null (optional/nullable, 0..120 chars) - Related book ID
+//   - bookTitle: string | null (optional/nullable, 0..300 chars) - Related book title
+//   - coverUrl: string | null (optional/nullable, http/https URL, 1..500 chars) - Related cover URL
+//   - createdAt: string (required, immutable, ISO-8601 date string, 1..64 chars) - Creation timestamp
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the request is from an authenticated user
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated user owns the document path
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Verify uid field (if present) matches the authenticated user on create
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
+    }
+
+    // Verify uid field (if present) is not modified on update
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    // Validate that all required fields exist in the resulting document
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only explicitly allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields are not modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validate string type and inclusive length bounds
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+        value.size() >= minLen &&
+        value.size() <= maxLen;
+    }
+
+    // Validate optional string field (if present, must be string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate optional nullable string field (if present, must be null or string within bounds)
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidString(data[field], minLen, maxLen);
+    }
+
+    // Validate optional boolean field
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate optional int field within inclusive range
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is int &&
+          data[field] >= minVal &&
+          data[field] <= maxVal);
+    }
+
+    // Validate optional nullable int field within inclusive range
+    function isValidOptionalNullableInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is int &&
+          data[field] >= minVal &&
+          data[field] <= maxVal);
+    }
+
+    // Validate email format
+    function isValidEmail(email) {
+      return email is string &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Validate HTTP/HTTPS URL format
+    function isValidUrl(url) {
+      return url is string &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    // Validate optional nullable HTTP/HTTPS URL field (<= maxLen chars)
+    function isValidOptionalNullableUrl(data, field, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (isValidString(data[field], 1, maxLen) && isValidUrl(data[field]));
+    }
+
+    // Validate ISO-8601 date string format (YYYY-MM-DDTHH:MM:SS[.frac][Z|±HH:MM])
+    // Note: Validates format only; app stores ISO-8601 strings for offline SQLite sync parity.
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+        dateStr.size() >= 1 &&
+        dateStr.size() <= 64 &&
+        dateStr.matches("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{1,9})?(Z|[+-]\\d{2}:\\d{2})?$");
+    }
+
+    // Validate optional nullable ISO-8601 date string field
+    function isValidOptionalNullableDateString(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        isValidDateString(data[field]);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields([
+          'email',
+          'displayName',
+          'fcmToken',
+          'readingReminderEnabled',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields(['email', 'updatedAt']) &&
+        isValidString(data.email, 1, 254) &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'displayName', 0, 120) &&
+        isValidOptionalNullableString(data, 'fcmToken', 0, 512) &&
+        isValidOptionalBool(data, 'readingReminderEnabled') &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidReadingEntry(data, bookId) {
+      return hasOnlyAllowedFields([
+          'bookId',
+          'title',
+          'author',
+          'firstPublishYear',
+          'coverUrl',
+          'status',
+          'review',
+          'rating',
+          'pageCount',
+          'lastPage',
+          'lastOpenedAt',
+          'isShared',
+          'updatedAt'
+        ]) &&
+        hasRequiredFields([
+          'bookId',
+          'title',
+          'author',
+          'status',
+          'review',
+          'rating',
+          'updatedAt'
+        ]) &&
+        isValidString(data.bookId, 1, 120) &&
+        data.bookId == bookId &&
+        isValidString(data.title, 1, 300) &&
+        isValidString(data.author, 1, 300) &&
+        isValidOptionalNullableInt(data, 'firstPublishYear', 0, 2100) &&
+        isValidOptionalNullableUrl(data, 'coverUrl', 500) &&
+        data.status is string &&
+        data.status in ['want_to_read', 'reading', 'finished'] &&
+        isValidString(data.review, 0, 2000) &&
+        data.rating is int &&
+        data.rating >= 0 &&
+        data.rating <= 5 &&
+        isValidOptionalNullableInt(data, 'pageCount', 0, 50000) &&
+        isValidOptionalInt(data, 'lastPage', 0, 50000) &&
+        isValidOptionalNullableDateString(data, 'lastOpenedAt') &&
+        isValidOptionalBool(data, 'isShared') &&
+        isValidDateString(data.updatedAt);
+    }
+
+    function isValidNotification(data, notifId) {
+      return hasOnlyAllowedFields([
+          'id',
+          'title',
+          'body',
+          'type',
+          'isRead',
+          'bookId',
+          'bookTitle',
+          'coverUrl',
+          'createdAt'
+        ]) &&
+        hasRequiredFields([
+          'id',
+          'title',
+          'body',
+          'type',
+          'isRead',
+          'createdAt'
+        ]) &&
+        isValidString(data.id, 1, 120) &&
+        data.id == notifId &&
+        isValidString(data.title, 1, 300) &&
+        isValidString(data.body, 0, 1000) &&
+        data.type is string &&
+        data.type in ['readingReminder', 'reviewShared', 'fcm'] &&
+        data.isRead is bool &&
+        isValidOptionalNullableString(data, 'bookId', 0, 120) &&
+        isValidOptionalNullableString(data, 'bookTitle', 0, 300) &&
+        isValidOptionalNullableUrl(data, 'coverUrl', 500) &&
+        isValidDateString(data.createdAt);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // User profile documents (private to owner; contains PII)
+    match /users/{uid} {
+      allow read: if isOwner(uid);
+      allow create: if isOwner(uid) &&
+        uidUnchanged() &&
+        isValidUserProfile(request.resource.data);
+      allow update: if isOwner(uid) &&
+        uidNotModified() &&
+        isValidUserProfile(request.resource.data);
+      allow delete: if false;
+
+      // User's personal reading list subcollection
+      match /reading_list/{bookId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          isValidReadingEntry(request.resource.data, bookId);
+        allow update: if isOwner(uid) &&
+          areImmutableFieldsUnchanged(['bookId']) &&
+          isValidReadingEntry(request.resource.data, bookId);
+        allow delete: if isOwner(uid);
+      }
+
+      // User's personal notifications subcollection
+      match /notifications/{notifId} {
+        allow read: if isOwner(uid);
+        allow create: if isOwner(uid) &&
+          isValidNotification(request.resource.data, notifId);
+        allow update: if isOwner(uid) &&
+          areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+          isValidNotification(request.resource.data, notifId);
+        allow delete: if isOwner(uid);
+      }
+    }
+
+    // Default deny all other paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
